@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+
+# macOS-only functions.
+
+cdf() {
+    cd "$(osascript -e 'tell app "Finder" to POSIX path of (insertion location as alias)')" || return
+}
+
+phpserver() {
+    command -v php >/dev/null 2>&1 || { echo "php is missing."; return 1; }
+    local port="${1:-4000}"
+    local ip
+    ip=$(ipconfig getifaddr en1 || ipconfig getifaddr en0) || return 1
+    sleep 1 && open "http://${ip}:${port}/" &
+    php -S "${ip}:${port}"
+}
+
+update_terminal_cwd() {
+    local SEARCH=' '
+    local REPLACE='%20'
+    local PWD_URL="file://$HOSTNAME${PWD//$SEARCH/$REPLACE}"
+    printf '\e]7;%s\a' "$PWD_URL"
+}

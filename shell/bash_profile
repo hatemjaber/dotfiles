@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+# Login shell entrypoint. Interactive setup lives in ~/.bashrc so login and
+# non-login interactive shells behave consistently.
+if [[ -r "${HOME}/.bashrc" ]]; then
+    # shellcheck source=/dev/null
+    source "${HOME}/.bashrc"
+fi
+
+# Stop here for non-interactive login shells.
+case $- in
+    *i*) ;;
+      *) return 0 2>/dev/null || exit 0 ;;
+esac
+
+_dotfiles_platform() {
+    case "$(uname -s)" in
+        Darwin) printf 'macos' ;;
+        Linux)  printf 'linux' ;;
+        *)      printf 'unknown' ;;
+    esac
+}
+
+_platform="$(_dotfiles_platform)"
+_extra="${DOTFILES_DIR:-${HOME}/dotfiles}/platform/${_platform}/bash_profile.extra"
+if [[ -r "$_extra" && -f "$_extra" ]]; then
+    # shellcheck source=/dev/null
+    source "$_extra"
+fi
+
+unset _platform _extra
+unset -f _dotfiles_platform

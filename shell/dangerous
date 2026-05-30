@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+
+# Opt-in dangerous helpers. This file is NOT loaded by default.
+# Load by setting DOTFILES_ENABLE_DANGEROUS=1 before starting the shell, or by
+# creating a private ~/.dotfiles_dangerous file that sources selected helpers.
+
+# Docker remove-all helpers. These can stop/remove containers and images.
+alias dc_list_all='docker ps -a -q'
+alias dc_stop_all='docker stop $(docker ps -a -q)'
+alias dc_rm_all='docker rm $(docker ps -a -q)'
+alias di_list_all='docker images -q'
+alias di_rmi_all='docker rmi $(docker images -q)'
+
+docker_stop_containers() {
+    docker stop $(docker ps -a -q) 2>/dev/null
+}
+
+docker_rm_containers() {
+    docker rm -f -v $(docker ps -a -q) 2>/dev/null
+}
+
+docker_rmi_images() {
+    docker rmi -f $(docker images -q) 2>/dev/null
+}
+
+docker_build() {
+    local TAG=${1?"Error: A tag value is required"}
+    local IMAGE=${2?"Error: An image name is required"}
+    docker build -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
+}
+
+docker_run() {
+    local IMAGE=${1?"Error: An image name is required"}
+    local CONTAINER=${2?"Error: A container name is required"}
+    local PORT=${3?"Error: A port number is required"}
+    docker run --restart=on-failure -p "127.0.0.1:$PORT:$PORT" --name "$CONTAINER" -d "$IMAGE"
+}
+
+docker_update() {
+    local IMAGE=${1?Need an image name}
+    local CONTAINER=${2?Need a container name}
+    local PORT=${3?Need a port}
+
+    docker stop "$CONTAINER"
+    docker rm "$CONTAINER"
+    docker run --restart=on-failure -p "127.0.0.1:$PORT:$PORT" --name "$CONTAINER" -d "$IMAGE"
+}
+
+docker_increment_image_version() {
+    echo "$1" | awk -F. '{$NF = $NF + 1;} 1' OFS=.
+}
+
+docker_tag_and_push() {
+    local repo_url="$1"
+    local dockerfile_path="${2:-./Dockerfile}"
+    local build_context="${3:-.}"
+    local cur_dir version_file_path LAST_VERSION VERSION CONFIRM
+    cur_dir=$(dirname "$dockerfile_path")
+    version_file_path="$cur_dir/.version"
+
+    if [ -z "$repo_url" ]; then
+        echo "Usage: docker_tag_and_push <repository_url> <dockerfile_path> <build_context>"
+        return 1
+    fi
+    [ -f "$dockerfile_path" ] || { echo "Error: No Dockerfile found at $dockerfile_path."; return 1; }
+
+    if [ -f "$version_file_path" ]; then
+        LAST_VERSION=$(cat "$version_file_path")
+        VERSION=$(docker_increment_image_version "$LAST_VERSION")
+    else
+        read -r -p "Enter the initial version number (e.g., 1.0.0): " VERSION
+    fi
+
+    read -r -p "Using version: $VERSION. Is this okay? (y/n) " CONFIRM
+    [ "$CONFIRM" = "y" ] || { echo "Aborted." >&2; return 1; }
+
+    docker build -t "$repo_url:$VERSION" -f "$dockerfile_path" "$build_context" || return 1
+    docker tag "$repo_url:$VERSION" "$repo_url:latest"
+    docker push "$repo_url:$VERSION" || return 1
+    docker push "$repo_url:latest" || return 1
+    echo "$VERSION" > "${version_file_path}.tmp"
+    mv "${version_file_path}.tmp" "$version_file_path"
+    echo "Successfully built and pushed $repo_url:$VERSION and latest."
+}
+
+# Reset every Git repository under a parent directory. This discards work.
+reset_git_repos() {
+    local parent_dir="$1"
+    if [[ -z "$parent_dir" || ! -d "$parent_dir" ]]; then
+        echo "Usage: reset_git_repos <directory>"
+        return 1
+    fi
+
+    local d
+    for d in "$parent_dir"/*; do
+        [ -d "$d" ] || continue
+        pushd "$d" >/dev/null || continue
+        if [ -d .git ]; then
+            echo "Resetting in $(basename "$d")"
+            git reset --hard
+            git config core.fileMode false
+        else
+            echo "$(basename "$d") is not a Git repository"
+        fi
+        popd >/dev/null || return
+    done
+}

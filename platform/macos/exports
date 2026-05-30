@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+
+# macOS-only environment defaults.
+export BASH_SILENCE_DEPRECATION_WARNING=1

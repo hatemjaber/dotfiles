@@ -1,77 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DOTFILES_DIR="${HOME}/dotfiles"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+DOTFILES_DIR="${DOTFILES_DIR:-$SCRIPT_DIR}"
 LOCAL_BIN_DIR="${HOME}/.local/bin"
 
 DRY_RUN=false
 FORCE=false
 CHECK_DEPS=true
 
-SYMLINK_ITEMS=(
-  ".aliases"
-  ".bash_prompt"
-  ".bashrc"
-  ".curlrc"
-  ".exports"
-  ".fonts"
-  ".functions"
-  ".wgetrc"
+COMMON_SYMLINK_ITEMS=(
+  "shell/aliases|.aliases|shared shell aliases"
+  "shell/bash_profile|.bash_profile|shared Bash login entrypoint"
+  "shell/bash_prompt|.bash_prompt|shared Bash prompt"
+  "shell/bashrc|.bashrc|shared interactive Bash loader"
+  "shell/curlrc|.curlrc|shared curl defaults"
+  "shell/exports|.exports|shared non-secret exports"
+  "shell/functions|.functions|shared shell functions"
+  "shell/wgetrc|.wgetrc|shared wget defaults"
+  ".fonts|.fonts|font collection"
 )
 
-COPY_ITEMS=(
-  ".extra"
-  ".path"
-  ".gitconfig"
+MACOS_SYMLINK_ITEMS=(
+  "platform/macos/hushlogin|.hushlogin|macOS login banner suppression"
+  "platform/macos/screenrc|.screenrc|macOS screen defaults"
 )
 
 COMMON_COMMANDS=(
   "bash|run these dotfiles"
-  "git|git aliases, prompt status, and diff helper"
-  "python3|python HTTP server and python alias target"
-  "gzip|gz and targz helpers"
+  "git|prompt status and git alias workflows"
+  "python3|HTTP server, python alias target, and urlencode helper"
+  "gzip|gz helper"
   "bc|gz compression ratio math"
   "file|dataurl MIME detection"
   "openssl|dataurl and certificate helpers"
   "tar|targz helper"
   "stat|targz archive size reporting"
   "du|fs size helper"
-  "curl|isup and install scripts"
-  "docker|docker aliases and helpers"
+  "curl|isup and install script workflows"
   "vim|v helper and editor workflows"
-  "tree|tre helper"
-  "less|tre pager"
   "dig|digga helper"
-  "convert|ImageMagick convert_image_format helper"
-  "pigz|optional faster targz compression"
-  "zopfli|optional smaller targz compression"
 )
 
 LINUX_COMMANDS=(
+  "dircolors|GNU ls colors"
+  "xdg-open|open/o helper fallback"
   "xclip|clipx clipboard helper"
   "notify-send|alert and isup desktop notifications"
-  "xdg-open|server and o open helpers"
   "feh|openimage helper"
   "pcregrep|ifactive alias"
-  "lwp-request|GET/HEAD/POST/etc aliases"
-  "dircolors|GNU ls colors"
-  "dconf|GNOME settings dump/restore script"
-  "systemctl|battery threshold service setup"
-  "apt|Docker install/remove scripts"
+  "lwp-request|HTTP method aliases"
 )
 
 MACOS_COMMANDS=(
-  "brew|Homebrew package management and shell setup"
-  "pbcopy|c clipboard alias"
+  "pbcopy|clipboard alias"
   "defaults|Finder/Desktop defaults aliases"
   "killall|restart Finder/SystemUIServer after defaults changes"
-  "gs|mergepdf alias"
   "mdutil|Spotlight aliases"
-  "sqlite3|emptytrash quarantine cleanup"
   "osascript|cdf Finder-directory helper"
   "ipconfig|phpserver IP lookup"
-  "php|phpserver helper"
-  "rbenv|macOS Ruby path setup"
 )
 
 log() {
@@ -94,11 +81,16 @@ run() {
 
 usage() {
   cat <<'EOF'
-Usage: bootstrap.sh [--dry-run] [--force]
+Usage: bootstrap.sh [--dry-run] [--force] [--no-deps]
+
+Installs cross-platform dotfiles using this model:
+  symlink stable shared runtime files
+  symlink small platform runtime files where appropriate
+  copy local/private files from platform samples only when missing
 
 Options:
   --dry-run   Show what would happen without making changes
-  --force     Replace existing files/symlinks/directories (backing them up first)
+  --force     Replace existing files/symlinks/directories, backing them up first
   --no-deps   Skip dependency inventory checks
   -h, --help  Show this help
 EOF
@@ -124,6 +116,14 @@ parse_args() {
   done
 }
 
+platform_name() {
+  case "$(uname -s)" in
+    Darwin) printf 'macos' ;;
+    Linux)  printf 'linux' ;;
+    *)      printf 'unknown' ;;
+  esac
+}
+
 ensure_exists() {
   local path="$1"
   if [[ ! -e "$path" ]]; then
@@ -138,30 +138,76 @@ target_exists() {
   [[ -e "$target" || -L "$target" ]]
 }
 
-platform_name() {
-  case "$(uname -s)" in
-    Darwin) printf 'macos' ;;
-    Linux)  printf 'linux' ;;
-    *)      printf 'unknown' ;;
-  esac
+backup_target() {
+  local target="$1"
+  local backup="${target}.bak.$(date +%Y%m%d%H%M%S)"
+  log "Backing up existing target: $target -> $backup"
+  run mv "$target" "$backup"
 }
 
-copy_source_for() {
-  local name="$1"
-  local platform="$2"
-  local platform_source="${DOTFILES_DIR}/${platform}/${name}"
-  local default_source="${DOTFILES_DIR}/${name}"
-  local sample_source="${DOTFILES_DIR}/${name}_sample"
+create_symlink() {
+  local source_rel="$1"
+  local target_name="$2"
+  local reason="$3"
+  local source="${DOTFILES_DIR}/${source_rel}"
+  local target="${HOME}/${target_name}"
 
-  if [[ -n "$platform" && -e "$platform_source" ]]; then
-    printf '%s' "$platform_source"
-  elif [[ -e "$default_source" ]]; then
-    printf '%s' "$default_source"
-  elif [[ -e "$sample_source" ]]; then
-    printf '%s' "$sample_source"
-  else
-    printf '%s' "$default_source"
+  ensure_exists "$source" || return 0
+
+  if [[ -L "$target" ]]; then
+    local current_target
+    current_target="$(readlink "$target" || true)"
+    if [[ "$current_target" == "$source" ]]; then
+      log "Symlink already correct (${reason}): $target -> $source"
+      return 0
+    fi
   fi
+
+  if target_exists "$target"; then
+    if ! $FORCE; then
+      log "Exists, skipping symlink (${reason}): $target"
+      return 0
+    fi
+    backup_target "$target"
+  fi
+
+  log "Symlinking (${reason}): $target -> $source"
+  run ln -s "$source" "$target"
+}
+
+first_existing_source() {
+  local candidate
+  for candidate in "$@"; do
+    if [[ -e "${DOTFILES_DIR}/${candidate}" ]]; then
+      printf '%s' "${DOTFILES_DIR}/${candidate}"
+      return 0
+    fi
+  done
+  printf '%s' "${DOTFILES_DIR}/$1"
+  return 1
+}
+
+copy_item_from_candidates() {
+  local target_name="$1"
+  local reason="$2"
+  shift 2
+
+  local source
+  source="$(first_existing_source "$@")"
+  local target="${HOME}/${target_name}"
+
+  ensure_exists "$source" || return 0
+
+  if target_exists "$target"; then
+    if ! $FORCE; then
+      log "Exists, skipping copied local file (${reason}): $target"
+      return 0
+    fi
+    backup_target "$target"
+  fi
+
+  log "Copying local file (${reason}): $source -> $target"
+  run cp -a "$source" "$target"
 }
 
 check_command_group() {
@@ -192,68 +238,20 @@ check_command_group() {
 check_dependencies() {
   local platform="$1"
 
-  check_command_group "common" "${COMMON_COMMANDS[@]}"
+  check_command_group "common runtime" "${COMMON_COMMANDS[@]}"
   case "$platform" in
-    macos) check_command_group "macOS" "${MACOS_COMMANDS[@]}" ;;
-    linux) check_command_group "Linux" "${LINUX_COMMANDS[@]}" ;;
+    macos) check_command_group "macOS runtime" "${MACOS_COMMANDS[@]}" ;;
+    linux) check_command_group "Linux runtime" "${LINUX_COMMANDS[@]}" ;;
     *) warn "Dependency check: unknown platform $(uname -s); only common commands checked" ;;
   esac
 }
 
-backup_target() {
-  local target="$1"
-  local backup="${target}.bak.$(date +%Y%m%d%H%M%S)"
-  log "Backing up existing target: $target -> $backup"
-  run mv "$target" "$backup"
-}
-
-create_symlink() {
-  local name="$1"
-  local source="${DOTFILES_DIR}/${name}"
-  local target="${HOME}/${name}"
-
-  ensure_exists "$source" || return 0
-
-  if [[ -L "$target" ]]; then
-    local current_target
-    current_target="$(readlink "$target" || true)"
-    if [[ "$current_target" == "$source" ]]; then
-      log "Symlink already correct: $target -> $source"
-      return 0
-    fi
-  fi
-
-  if target_exists "$target"; then
-    if ! $FORCE; then
-      log "Exists, skipping: $target"
-      return 0
-    fi
-    backup_target "$target"
-  fi
-
-  log "Symlinking: $target -> $source"
-  run ln -s "$source" "$target"
-}
-
-copy_item() {
-  local name="$1"
-  local platform="$2"
-  local source
-  source="$(copy_source_for "$name" "$platform")"
-  local target="${HOME}/${name}"
-
-  ensure_exists "$source" || return 0
-
-  if target_exists "$target"; then
-    if ! $FORCE; then
-      log "Exists, skipping: $target"
-      return 0
-    fi
-    backup_target "$target"
-  fi
-
-  log "Copying: $source -> $target"
-  run cp -a "$source" "$target"
+install_symlink_group() {
+  local entry source_rel target_name reason
+  for entry in "$@"; do
+    IFS='|' read -r source_rel target_name reason <<< "$entry"
+    create_symlink "$source_rel" "$target_name" "$reason"
+  done
 }
 
 main() {
@@ -273,19 +271,29 @@ main() {
     log "Directory already exists: $LOCAL_BIN_DIR"
   fi
 
-  for item in "${SYMLINK_ITEMS[@]}"; do
-    create_symlink "$item"
-  done
+  log "Repository: $DOTFILES_DIR"
+  log "Detected platform: $platform"
 
-  for item in "${COPY_ITEMS[@]}"; do
-    copy_item "$item" "$platform"
-  done
+  install_symlink_group "${COMMON_SYMLINK_ITEMS[@]}"
+  if [[ "$platform" == "macos" ]]; then
+    install_symlink_group "${MACOS_SYMLINK_ITEMS[@]}"
+  fi
+
+  copy_item_from_candidates ".path" "machine-local PATH/tool initialization" \
+    "platform/${platform}/path.sample" \
+    "shell/path.sample"
+  copy_item_from_candidates ".extra" "private/local shell overrides" \
+    "platform/${platform}/extra.sample" \
+    "shell/extra.sample"
+  copy_item_from_candidates ".gitconfig" "private/local Git configuration" \
+    "platform/${platform}/gitconfig.sample" \
+    "samples/gitconfig"
 
   if $CHECK_DEPS; then
     check_dependencies "$platform"
   fi
 
-  log "Done."
+  log "Done. Provisioning scripts were not run; invoke them manually from provisioning/ when needed."
 }
 
 main "$@"

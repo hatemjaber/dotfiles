@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+
+# Linux-only functions.
+
+clipx() {
+    command -v xclip >/dev/null 2>&1 || { echo "xclip is not installed."; return 1; }
+    if [ $# -eq 0 ]; then
+        xclip -selection clipboard
+    else
+        "$@" | xclip -selection clipboard
+    fi
+}
+
+isup() {
+    [ -n "${1:-}" ] || { echo "Usage: isup <url>"; return 1; }
+    command -v curl >/dev/null 2>&1 || { echo "curl is missing."; return 1; }
+    command -v notify-send >/dev/null 2>&1 || { echo "notify-send is missing."; return 1; }
+
+    local uri="$1"
+    if curl -s --head --request GET "$uri" | grep "200 OK" >/dev/null; then
+        notify-send --urgency=low "$uri is up"
+    else
+        notify-send --urgency=critical "$uri is down"
+    fi
+}
+
+openimage() {
+    command -v feh >/dev/null 2>&1 || { echo "feh is missing."; return 1; }
+    [ -f "$1" ] || { echo "Usage: openimage <image>"; return 1; }
+
+    local types='*.jpg *.JPG *.png *.PNG *.gif *.GIF *.jpeg *.JPEG'
+    cd "$(dirname "$1")" || return
+    local file
+    file=$(basename "$1")
+
+    feh -q "$types" --auto-zoom \
+        --sort filename --borderless \
+        --scale-down --draw-filename \
+        --image-bg black \
+        --start-at "$file"
+}

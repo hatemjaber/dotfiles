@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+# macOS-only aliases.
+
+if command -v pbcopy >/dev/null 2>&1; then
+    alias c="tr -d '\n' | pbcopy"
+fi
+
+# Recursively list `.DS_Store` files. Use scripts/cleanup for actual cleanup.
+alias find_dsstore="find . -type f -name '*.DS_Store' -ls"
+
+# Show/hide hidden files in Finder.
+alias show="defaults write com.apple.finder AppleShowAllFiles -bool true && killall Finder"
+alias hide="defaults write com.apple.finder AppleShowAllFiles -bool false && killall Finder"
+
+# Hide/show all desktop icons.
+alias hidedesktop="defaults write com.apple.finder CreateDesktop -bool false && killall Finder"
+alias showdesktop="defaults write com.apple.finder CreateDesktop -bool true && killall Finder"
+
+# Merge PDF files, preserving hyperlinks. Usage: mergepdf input{1,2,3}.pdf
+alias mergepdf='gs -q -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -sOutputFile=_merged.pdf'
+
+alias spotoff="sudo mdutil -a -i off"
+alias spoton="sudo mdutil -a -i on"
+alias plistbuddy="/usr/libexec/PlistBuddy"
+alias airport='/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport'
+alias map="xargs -n1"
+alias afk="/System/Library/CoreServices/Menu\ Extras/User.menu/Contents/Resources/CGSession -suspend"

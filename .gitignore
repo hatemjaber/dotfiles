@@ -1,4 +1,6 @@
 **/.DS_Store
 .extra
+.path
 .gitconfig
+.dotfiles_dangerous
 .codex

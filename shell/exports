@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+
+# Shared, non-secret environment defaults. Platform-specific exports belong in
+# platform/<macos|linux>/exports. Private/work values belong in ~/.extra.
+
+# Prefer Bash as the interactive shell when available.
+if command -v bash >/dev/null 2>&1; then
+    export SHELL="$(command -v bash)"
+fi
+
+export HISTSIZE="${HISTSIZE:-2000}"
+export HISTFILESIZE="${HISTFILESIZE:-$HISTSIZE}"
+export HISTCONTROL="${HISTCONTROL:-ignoredups}"
+export HISTIGNORE="${HISTIGNORE:- *:ls:cd:cd -:pwd:exit:date:* --help:* -h}"
+
+# Prefer US English and UTF-8.
+export LANG="${LANG:-en_US.UTF-8}"
+export LC_ALL="${LC_ALL:-en_US.UTF-8}"
+
+# Make vim the default editor when no local override is set.
+export EDITOR="${EDITOR:-vim}"

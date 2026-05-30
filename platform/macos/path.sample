@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+
+# macOS machine-local PATH/tool initialization. bootstrap.sh copies this to
+# ~/.path on macOS if ~/.path does not already exist. Edit ~/.path per machine.
+
+path_prepend() {
+    [ -d "$1" ] || return 0
+    case ":$PATH:" in
+        *":$1:"*) ;;
+        *) PATH="$1:$PATH" ;;
+    esac
+}
+
+# Homebrew: support Apple Silicon and Intel installs.
+if [ -x /opt/homebrew/bin/brew ]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+elif [ -x /usr/local/bin/brew ]; then
+    eval "$(/usr/local/bin/brew shellenv)"
+fi
+
+# NVM installed by Homebrew or the upstream installer.
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+if command -v brew >/dev/null 2>&1 && [ -s "$(brew --prefix nvm 2>/dev/null)/nvm.sh" ]; then
+    . "$(brew --prefix nvm)/nvm.sh"
+    [ -s "$(brew --prefix nvm)/etc/bash_completion.d/nvm" ] && . "$(brew --prefix nvm)/etc/bash_completion.d/nvm"
+else
+    [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+    [ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
+fi
+
+# pnpm
+export PNPM_HOME="${PNPM_HOME:-$HOME/Library/pnpm}"
+path_prepend "$PNPM_HOME"
+
+# rbenv
+path_prepend "$HOME/.rbenv/bin"
+if command -v rbenv >/dev/null 2>&1; then
+    eval "$(rbenv init -)"
+fi
+
+path_prepend "$HOME/.local/bin"
+path_prepend "$HOME/bin"
+
+export PATH
+
+unset -f path_prepend

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+
+# ~/.bashrc: shared interactive Bash loader for these dotfiles.
+# Keep this file cross-platform; put macOS/Linux behavior in platform overlays.
+
+# If not running interactively, don't do anything.
+case $- in
+    *i*) ;;
+      *) return ;;
+esac
+
+_dotfiles_resolve_dir() {
+    local source="${BASH_SOURCE[0]}"
+    local dir
+
+    while [ -L "$source" ]; do
+        dir="$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)"
+        source="$(readlink "$source")"
+        [[ "$source" != /* ]] && source="$dir/$source"
+    done
+
+    dir="$(cd -P "$(dirname "$source")/.." >/dev/null 2>&1 && pwd)"
+    printf '%s\n' "$dir"
+}
+
+_dotfiles_platform() {
+    case "$(uname -s)" in
+        Darwin) printf 'macos' ;;
+        Linux)  printf 'linux' ;;
+        *)      printf 'unknown' ;;
+    esac
+}
+
+_dotfiles_source() {
+    local file="$1"
+    [ -r "$file" ] && [ -f "$file" ] && source "$file"
+}
+
+export DOTFILES_DIR="${DOTFILES_DIR:-$(_dotfiles_resolve_dir)}"
+DOTFILES_PLATFORM="$(_dotfiles_platform)"
+export DOTFILES_PLATFORM
+
+# Shared Bash behavior.
+HISTCONTROL="${HISTCONTROL:-ignoreboth}"
+HISTSIZE="${HISTSIZE:-2000}"
+HISTFILESIZE="${HISTFILESIZE:-$HISTSIZE}"
+shopt -s histappend
+shopt -s checkwinsize
+shopt -s globstar 2>/dev/null || true
+
+# Load shared runtime, platform overlays, local files, then prompt.
+_dotfiles_source "$HOME/.exports"
+_dotfiles_source "$DOTFILES_DIR/platform/$DOTFILES_PLATFORM/exports"
+_dotfiles_source "$HOME/.path"
+_dotfiles_source "$HOME/.aliases"
+_dotfiles_source "$DOTFILES_DIR/platform/$DOTFILES_PLATFORM/aliases"
+_dotfiles_source "$HOME/.functions"
+_dotfiles_source "$DOTFILES_DIR/platform/$DOTFILES_PLATFORM/functions"
+_dotfiles_source "$DOTFILES_DIR/platform/$DOTFILES_PLATFORM/bashrc.extra"
+
+# Dangerous helpers are opt-in only.
+if [[ "${DOTFILES_ENABLE_DANGEROUS:-}" == "1" ]]; then
+    _dotfiles_source "$DOTFILES_DIR/shell/dangerous"
+fi
+_dotfiles_source "$HOME/.dotfiles_dangerous"
+
+# Local/private overrides load last before the prompt.
+_dotfiles_source "$HOME/.extra"
+
+# Load prompt last so it can use variables/functions defined above.
+_dotfiles_source "$HOME/.bash_prompt"
+
+unset -f _dotfiles_resolve_dir _dotfiles_platform _dotfiles_source
