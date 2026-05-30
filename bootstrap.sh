@@ -7,6 +7,7 @@ LOCAL_BIN_DIR="${HOME}/.local/bin"
 
 DRY_RUN=false
 FORCE=false
+FORCE_SYMLINKS=false
 CHECK_DEPS=true
 
 COMMON_SYMLINK_ITEMS=(
@@ -81,7 +82,7 @@ run() {
 
 usage() {
   cat <<'EOF'
-Usage: bootstrap.sh [--dry-run] [--force] [--no-deps]
+Usage: bootstrap.sh [--dry-run] [--force] [--force-symlinks] [--no-deps]
 
 Installs cross-platform dotfiles using this model:
   symlink stable shared runtime files
@@ -89,9 +90,10 @@ Installs cross-platform dotfiles using this model:
   copy local/private files from platform samples only when missing
 
 Options:
-  --dry-run   Show what would happen without making changes
-  --force     Replace existing files/symlinks/directories, backing them up first
-  --no-deps   Skip dependency inventory checks
+  --dry-run        Show what would happen without making changes
+  --force          Replace existing files/symlinks/directories, backing them up first
+  --force-symlinks Replace existing symlink targets only; preserve copied local files
+  --no-deps        Skip dependency inventory checks
   -h, --help  Show this help
 EOF
 }
@@ -101,6 +103,7 @@ parse_args() {
     case "$1" in
       --dry-run) DRY_RUN=true ;;
       --force)   FORCE=true ;;
+      --force-symlinks) FORCE_SYMLINKS=true ;;
       --no-deps) CHECK_DEPS=false ;;
       -h|--help)
         usage
@@ -164,7 +167,7 @@ create_symlink() {
   fi
 
   if target_exists "$target"; then
-    if ! $FORCE; then
+    if ! $FORCE && ! $FORCE_SYMLINKS; then
       log "Exists, skipping symlink (${reason}): $target"
       return 0
     fi
