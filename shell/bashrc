@@ -36,9 +36,38 @@ _dotfiles_source() {
     [ -r "$file" ] && [ -f "$file" ] && source "$file"
 }
 
+_dotfiles_remove_prompt_command_if_missing() {
+    local cmd="$1"
+    [[ "${PROMPT_COMMAND-}" == *"$cmd"* ]] || return 0
+    type "$cmd" >/dev/null 2>&1 && return 0
+
+    local old_ifs="$IFS"
+    local part trimmed new_prompt=""
+    local parts=()
+    IFS=';'
+    read -r -a parts <<< "$PROMPT_COMMAND"
+    IFS="$old_ifs"
+
+    for part in "${parts[@]}"; do
+        trimmed="${part#"${part%%[![:space:]]*}"}"
+        trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+        [[ -z "$trimmed" ]] && continue
+        [[ "$trimmed" == "$cmd" || "$trimmed" == "$cmd "* ]] && continue
+        new_prompt="${new_prompt:+$new_prompt ; }$trimmed"
+    done
+
+    PROMPT_COMMAND="$new_prompt"
+}
+
 export DOTFILES_DIR="${DOTFILES_DIR:-$(_dotfiles_resolve_dir)}"
 DOTFILES_PLATFORM="$(_dotfiles_platform)"
 export DOTFILES_PLATFORM
+
+# VS Code can leave stale PROMPT_COMMAND hooks behind after `reload`/exec.
+# Remove known hooks when their backing function is unavailable.
+_dotfiles_remove_prompt_command_if_missing __vsc_prompt_cmd_original
+_dotfiles_remove_prompt_command_if_missing __vsc_update_prompt
+_dotfiles_remove_prompt_command_if_missing __vsc_update_cwd
 
 # Shared Bash behavior.
 HISTCONTROL="${HISTCONTROL:-ignoreboth}"
@@ -70,4 +99,4 @@ _dotfiles_source "$HOME/.extra"
 # Load prompt last so it can use variables/functions defined above.
 _dotfiles_source "$HOME/.bash_prompt"
 
-unset -f _dotfiles_resolve_dir _dotfiles_platform _dotfiles_source
+unset -f _dotfiles_resolve_dir _dotfiles_platform _dotfiles_source _dotfiles_remove_prompt_command_if_missing
