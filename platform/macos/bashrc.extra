@@ -7,5 +7,3 @@ if command -v brew &>/dev/null; then
         source "$(brew --prefix)/etc/profile.d/bash_completion.sh"
     fi
 fi
-
-echo "bashrc.extra loaded"
