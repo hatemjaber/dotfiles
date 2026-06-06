@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+# Bash completion via Homebrew
+if command -v brew &>/dev/null; then
+    if [[ -r "$(brew --prefix)/etc/profile.d/bash_completion.sh" ]]; then
+        export BASH_COMPLETION_COMPAT_DIR="$(brew --prefix)/etc/bash_completion.d"
+        source "$(brew --prefix)/etc/profile.d/bash_completion.sh"
+    fi
+fi
+
+echo "bashrc.extra loaded"

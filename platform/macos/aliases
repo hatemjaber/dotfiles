@@ -2,6 +2,11 @@
 
 # macOS-only aliases.
 
+# Override reload alias to use Homebrew Bash.
+if command -v brew &>/dev/null; then
+  alias reload='exec ${BASH} -l'
+fi
+
 if command -v pbcopy >/dev/null 2>&1; then
     alias c="tr -d '\n' | pbcopy"
 fi
