@@ -135,6 +135,19 @@ if command -v git >/dev/null 2>&1; then
     diff() {
         git diff --no-index --color-words "$@"
     }
+
+    git_rm_merged() {
+        git rev-parse --git-dir >/dev/null 2>&1 || { echo "Not a git repository."; return 1; }
+
+        local branches
+        branches=$(git branch --merged | grep -vE '^\*|main|master' || true)
+        if [ -z "$branches" ]; then
+            echo "No merged branches to delete."
+            return 0
+        fi
+
+        echo "$branches" | xargs -n 1 git branch -d
+    }
 fi
 
 # Normalize `open` across macOS, Linux, and WSL when possible.
