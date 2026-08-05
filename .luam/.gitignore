@@ -1,0 +1,10 @@
+# LUAM repo-local store — the records here are meant to be committed.
+# Machine-local state (database, checkpoints, drafts) lives in ~/.luam.
+#
+# Sessions are committed by default so work continues on another machine.
+# For a public or sensitive repository, uncomment the next line to keep them
+# local; they are still written and indexed, they just stop travelling.
+# **/sessions/
+*.tmp
+*.swp
+*~
