@@ -4,3 +4,5 @@
 .gitconfig
 .dotfiles_dangerous
 .codex
+# LUAM renders CONTEXT.md on every write; generated cache, not a record.
+CONTEXT.md
