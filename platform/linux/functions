@@ -2,7 +2,7 @@
 
 # Linux-only functions.
 
-clipx() {
+pbcopy() {
     command -v xclip >/dev/null 2>&1 || { echo "xclip is not installed."; return 1; }
     if [ $# -eq 0 ]; then
         xclip -selection clipboard
